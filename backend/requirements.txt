@@ -1,4 +1,4 @@
-fastapi
-uvicorn
-borneo
-oci
+fastapi==0.170.3
+uvicorn==0.58.0
+borneo==5.6.1
+oci==2.195.1
