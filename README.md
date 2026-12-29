@@ -1,72 +1,62 @@
-# oke-fullstack
+# OKE Full-Stack App
 
-A fullstack monorepo deployed on Oracle Kubernetes Engine (OKE) with a FastAPI backend and Next.js frontend, served through NGINX Ingress at [briceashburn.com](https://briceashburn.com).
+A Next.js frontend and FastAPI backend deployed to Oracle Kubernetes Engine (OKE). The backend reads records from Oracle NoSQL Cloud; NGINX Ingress routes the site and API at [briceashburn.com](https://briceashburn.com).
 
-## Structure
+## Repository layout
 
-```
-oke-fullstack/
-├── backend/                  # FastAPI application
-│   ├── app.py                # API with /health, /readiness endpoints
-│   ├── requirements.txt      # Python dependencies (FastAPI, Uvicorn)
-│   ├── Dockerfile            # Multi-arch Docker image (linux/amd64)
-│   └── deployment.yaml       # Kubernetes Deployment, Service, Ingress
-├── frontend/                 # Next.js application
-│   ├── app/                  # Next.js app directory
-│   ├── public/               # Static assets
-│   ├── Dockerfile            # Multi-arch Docker image (linux/amd64)
-│   └── deployment.yaml       # Kubernetes Deployment, Service
-├── quick-deploy.sh           # Automated build, push, and deploy script
-├── .gitignore
-└── README.md
+```text
+backend/                 FastAPI service and Oracle NoSQL client
+frontend/                Next.js application
+ingress.yaml              NGINX Ingress routes
+backend/deployment.yaml   Backend Deployment and Service
+frontend/deployment.yaml  Frontend Deployment and Service
+quick-deploy.sh           Local image build and deployment helper
+.github/workflows/        GitHub Actions build and deploy workflow
 ```
 
-## Prerequisites
+## Run locally
 
-- Docker installed and running
-- kubectl configured to access your Oracle Kubernetes cluster
-- Docker Hub account
+### Frontend
 
-## Deploy
-
-```bash
-./quick-deploy.sh
+```sh
+cd frontend
+npm ci
+npm run dev
 ```
 
-This script will:
+Open <http://localhost:3000>. The project page requests the backend through `/api/hello-world`.
 
-- Auto-increment the patch version for both backend and frontend
-- Build multi-arch Docker images (`linux/amd64`) and push to Docker Hub
-- Update both manifests with the new tags
-- Apply deployments to your OKE cluster and wait for rollout
+### Backend
 
-## Routing
-
-| Path     | Service  |
-| -------- | -------- |
-| `/`      | frontend |
-| `/api/*` | backend  |
-
-## Infrastructure
-
-- **Cloud:** Oracle Cloud Infrastructure (OCI)
-- **Kubernetes:** Oracle Kubernetes Engine (OKE)
-- **DNS/CDN:** Cloudflare (`briceashburn.com`)
-- **Registry:** Docker Hub (`briceashburn/backend`, `briceashburn/frontend`)
-
-## Monitoring
-
-```bash
-kubectl get pods                           # View all pods
-kubectl logs -l app=backend -f             # Backend logs
-kubectl logs -l app=frontend -f            # Frontend logs
-kubectl describe pods -l app=backend       # Backend pod details
-kubectl describe pods -l app=frontend      # Frontend pod details
+```sh
+cd backend
+python3 -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
 ```
 
-## Cleanup
+Configure local OCI authentication before starting the service. By default, the Oracle NoSQL client reads `~/.oci/config`; `OCI_REGION` defaults to `us-chicago-1`. The client also supports `OCI_CONFIG_FILE`, `OCI_KEY_FILE`, and `OCI_COMPARTMENT_ID`. On supported OCI compute, set `USE_INSTANCE_PRINCIPAL=true` to use a resource principal instead of a local config file.
 
-```bash
-kubectl delete -f backend/deployment.yaml
-kubectl delete -f frontend/deployment.yaml
+```sh
+uvicorn app:app --reload --host 127.0.0.1 --port 8080
 ```
+
+## API
+
+- `GET /` — greeting
+- `GET /health` — liveness status
+- `GET /readiness` — readiness status
+- `GET /hello-world` — query the `hello_world` NoSQL table
+
+In the deployed app, NGINX exposes these backend routes under `/api`, for example `/api/health` and `/api/hello-world`.
+
+## Deploy to OKE
+
+The GitHub Actions workflow runs on pushes to `main` that change `backend/` or `frontend/`. It builds and pushes versioned Docker Hub images, then applies the matching Kubernetes manifests. Configure these GitHub repository settings before using it:
+
+- Variable `DOCKERHUB_USERNAME`
+- Secrets `DOCKERHUB_TOKEN` and `KUBE_CONFIG`
+
+The cluster must also have the OCI credentials expected by `backend/deployment.yaml`: Kubernetes secret `oci-credentials` with keys `config` and `key`, and secret `oci-config` with key `compartment-id`. Do not commit credential files or secret values.
+
+`quick-deploy.sh` is a local helper that builds and pushes images tagged `local-latest` and applies manifests. The deployment manifests contain `##VERSION##` image placeholders, but this helper does not replace them; use the GitHub Actions workflow or update the image tags before applying the manifests manually.
